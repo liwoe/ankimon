@@ -254,7 +254,9 @@ def test_storage_backs_up_corrupt_json_before_overwriting(tmp_path: Path) -> Non
     assert storage.bearer_token is None
 
     # Writing backs up the corrupt file instead of silently discarding it
-    storage.save_state_cache('"v2"', {"friends": []})
+    storage.save_registration(
+        {"user_id": "u1", "display_name": "a", "tag_code": "1111", "bearer_token": "tok-1"}
+    )
     backups = list(tmp_path.glob("social_auth.json.corrupt-*"))
     assert len(backups) == 1
     assert backups[0].read_text(encoding="utf-8") == "{not valid json"
@@ -270,10 +272,11 @@ def test_storage_refuses_write_if_existing_file_unreadable(tmp_path: Path) -> No
     storage.path.chmod(0o000)
     try:
         with pytest.raises(OSError):
-            storage.save_state_cache('"v3"', {"friends": []})
+            storage.save_registration(
+                {"user_id": "u2", "display_name": "b", "tag_code": "2222", "bearer_token": "overwrite"}
+            )
     finally:
         storage.path.chmod(0o600)
-
     assert storage.bearer_token == "keep-me"
 
 

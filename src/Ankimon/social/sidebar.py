@@ -350,7 +350,7 @@ class SocialSidebarDock(QObject):
                 self.storage.clear_auth()
                 self.client.bearer_token = None
                 self._etag = None
-                self.toggle_btn.set_badge(False)
+                self._set_badge(False)
                 self.push_to_js(
                     "social:unregistered",
                     {
