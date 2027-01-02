@@ -260,7 +260,7 @@ def test_storage_backs_up_corrupt_json_before_overwriting(tmp_path: Path) -> Non
     backups = list(tmp_path.glob("social_auth.json.corrupt-*"))
     assert len(backups) == 1
     assert backups[0].read_text(encoding="utf-8") == "{not valid json"
-    assert storage.etag == '"v2"'
+    assert storage.bearer_token == "tok-1"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod permissions differ on Windows")
