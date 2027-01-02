@@ -353,3 +353,59 @@ def test_stale_401_does_not_clear_replacement_token(tmp_path: Path) -> None:
     assert client.bearer_token is None
     assert storage.bearer_token is None
     assert pushed[0][0] == "social:unregistered"
+
+class _FakeCol:
+    def __init__(self) -> None:
+        self._cfg: dict[str, Any] = {}
+
+    def get_config(self, key: str, default: Any = None) -> Any:
+        return self._cfg.get(key, default)
+
+    def set_config(self, key: str, value: Any) -> None:
+        self._cfg[key] = value
+
+    def remove_config(self, key: str) -> None:
+        self._cfg.pop(key, None)
+
+
+def test_storage_syncs_prod_auth_to_col_and_keeps_cache_local(tmp_path: Path) -> None:
+    col = _FakeCol()
+    prod_url = "https://ankimon-backend.nozomi-home.art"
+    storage = SocialStorage(tmp_path, prod_url, col=col)
+
+    storage.save_registration(
+        {"user_id": "u1", "display_name": "Red", "tag_code": "1234", "bearer_token": "tok-prod"}
+    )
+    storage.save_state_cache('"v1"', {"friends": []})
+
+    # Reinstall / second device with empty user_files dir still gets the synced token
+    fresh_dir = tmp_path / "fresh_addon_dir"
+    reinstalled = SocialStorage(fresh_dir, prod_url, col=col)
+    assert reinstalled.bearer_token == "tok-prod"
+    assert reinstalled.get_cached_state() is None  # cache stayed local, did not bloat col
+
+
+def test_storage_migrates_legacy_prod_auth_into_col(tmp_path: Path) -> None:
+    prod_url = "https://ankimon-backend.nozomi-home.art"
+    legacy = SocialStorage(tmp_path, prod_url, col=None)
+    legacy.save_registration(
+        {"user_id": "u1", "display_name": "Blue", "tag_code": "9999", "bearer_token": "tok-legacy"}
+    )
+
+    col = _FakeCol()
+    migrated = SocialStorage(tmp_path, prod_url, col=col)
+    assert migrated.bearer_token == "tok-legacy"
+
+    # Legacy entry should be cleaned up so clear_auth cannot resurrect it later
+    migrated.clear_auth()
+    assert migrated.bearer_token is None
+
+
+def test_storage_keeps_local_dev_out_of_synced_col(tmp_path: Path) -> None:
+    col = _FakeCol()
+    dev_storage = SocialStorage(tmp_path, "http://127.0.0.1:8080", col=col)
+    dev_storage.save_registration(
+        {"user_id": "dev1", "display_name": "Dev", "tag_code": "0001", "bearer_token": "tok-dev"}
+    )
+    assert col._cfg == {}
+    assert dev_storage.bearer_token == "tok-dev"

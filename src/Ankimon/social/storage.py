@@ -34,7 +34,7 @@ class SocialStorage:
         col: Any | None = None,
     ) -> None:
         self.user_path = Path(user_path)
-        self.legacy_path = self.user_path / "social_auth.json"
+        self.path = self.user_path / "social_auth.json"
         self.cache_path = self.user_path / "social_cache.json"
         self.base_url = base_url.rstrip("/")
         self._col_override = col
@@ -102,23 +102,23 @@ class SocialStorage:
             return False
 
     def _load_legacy_profiles(self, *, strict: bool = False) -> dict[str, Any]:
-        root = self._load_json(self.legacy_path, strict=strict)
+        root = self._load_json(self.path, strict=strict)
         profiles = root.get("profiles")
         return dict(profiles) if isinstance(profiles, dict) else {}
 
     def _save_legacy_profile(self, record: dict[str, Any]) -> None:
         profiles = self._load_legacy_profiles(strict=True)
         profiles[self.base_url] = record
-        self._save_json(self.legacy_path, {"profiles": profiles})
+        self._save_json(self.path, {"profiles": profiles})
 
     def _delete_legacy_profile(self) -> None:
-        if not self.legacy_path.exists():
+        if not self.path.exists():
             return
         profiles = self._load_legacy_profiles()
         if self.base_url in profiles:
             del profiles[self.base_url]
             try:
-                self._save_json(self.legacy_path, {"profiles": profiles})
+                self._save_json(self.path, {"profiles": profiles})
             except OSError:
                 pass
 

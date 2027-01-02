@@ -323,13 +323,18 @@ class SocialSidebarDock(QObject):
             "sprites": build_sprite_map(state, self.addon_dir, self.user_path),
         }
 
+    def _set_badge(self, has_badge: bool) -> None:
+        toggle_btn = object.__getattribute__(self, "__dict__").get("toggle_btn")
+        if toggle_btn is not None:
+            toggle_btn.set_badge(has_badge)
+
     def _update_badge(self, state: dict[str, Any]) -> None:
         pending = (
             len(state.get("unclaimed_gifts", ()))
             + int(state.get("unclaimed_hyper_rewards", 0) or 0)
             + int(state.get("unclaimed_lucky_rewards", 0) or 0)
         )
-        self.toggle_btn.set_badge(pending > 0)
+        self._set_badge(pending > 0)
 
     def push_to_js(self, event: str, payload: Any) -> None:
         data = json.dumps(payload)
