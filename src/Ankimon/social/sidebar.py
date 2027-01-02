@@ -223,6 +223,8 @@ class SocialSidebarDock(QObject):
 
         self._host.installEventFilter(self)
         gui_hooks.theme_did_change.append(self._on_theme_changed)
+        gui_hooks.sync_did_finish.append(self._reload_synced_auth)
+        gui_hooks.profile_did_open.append(self._reload_synced_auth)
 
         self._load_ui()
         self._zoom_sync.sync_from_anki()
@@ -233,6 +235,18 @@ class SocialSidebarDock(QObject):
     def _on_zoom_changed(self, zoom: float) -> None:
         self._zoom = zoom
         self._reposition()
+
+    def _reload_synced_auth(self) -> None:
+        synced_token = self.storage.bearer_token
+        if synced_token == self.client.bearer_token:
+            return
+        self.client.bearer_token = synced_token
+        self._etag = None
+        if synced_token:
+            self.refresh_state(force=True)
+        else:
+            self.toggle_btn.set_badge(False)
+            self.push_to_js("social:unregistered", {})
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self._host and event.type() in (
@@ -286,10 +300,15 @@ class SocialSidebarDock(QObject):
             self._host.removeEventFilter(self)
         except Exception:
             pass
-        try:
-            gui_hooks.theme_did_change.remove(self._on_theme_changed)
-        except Exception:
-            pass
+        for hook, cb in (
+            (gui_hooks.theme_did_change, self._on_theme_changed),
+            (gui_hooks.sync_did_finish, self._reload_synced_auth),
+            (gui_hooks.profile_did_open, self._reload_synced_auth),
+        ):
+            try:
+                hook.remove(cb)
+            except Exception:
+                pass
         for widget in (self.toggle_btn, self.web):
             try:
                 widget.hide()
@@ -326,6 +345,7 @@ class SocialSidebarDock(QObject):
                 self.storage.clear_auth()
                 self.client.bearer_token = None
                 self._etag = None
+                self.toggle_btn.set_badge(False)
                 self.push_to_js(
                     "social:unregistered",
                     {
@@ -357,6 +377,8 @@ class SocialSidebarDock(QObject):
 
         if action == "ready":
             self._on_theme_changed()
+            if not self.client.bearer_token:
+                self.client.bearer_token = self.storage.bearer_token
             if not self.client.bearer_token:
                 self.push_to_js("social:unregistered", {})
             else:
@@ -484,8 +506,6 @@ class SocialSidebarDock(QObject):
             new_etag, raw_state, hydrated = res
             self._etag = new_etag
             if raw_state is not None and hydrated is not None:
-                # Try catch not that clean I know I know...
-                # temp tho
                 try:
                     self.storage.save_state_cache(new_etag, raw_state)
                 except OSError:
